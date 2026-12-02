@@ -117,6 +117,10 @@ export class ActualLedger implements Ledger {
         .q("transactions")
         .filter({ account, imported_id: { $oneof: importedIds } })
         .select(["id", "imported_id"])
+        // The default ("inline") hides split parents, and a split parent keeps
+        // the imported_id of the bank line it came from. Without this, a
+        // transaction the user split would look new and be planned again.
+        .options({ splits: "all" })
     )) as { data: Array<{ id: string; imported_id: string }> };
     return new Map(result.data.map((t) => [t.imported_id, t.id]));
   }
