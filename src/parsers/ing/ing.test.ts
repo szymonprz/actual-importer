@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as iconv from "iconv-lite";
-import { IngParser } from "./index.js";
+import { IngParser, escapeStrayQuotes } from "./index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixturePath = join(__dirname, "fixtures/sample.csv");
@@ -95,5 +95,36 @@ describe("IngParser", () => {
     const result = parser.parse(buffer);
     expect(result.transactions).toHaveLength(0);
     expect(result.sourceAccountNumber).toBe("11000022223333444455556666");
+  });
+
+  it("reads a payee with unescaped quotes inside a quoted cell", () => {
+    const content = readFileSync(fixturePath)
+      .toString("latin1")
+      .replace(
+        /\n$/,
+        `\n2026-04-06;2026-04-07;" Apteka "Eskulap II"  Lublin  POL ";" Płatność kartą";;;"TR.KART  ";'1';-102,10;PLN;\n`
+      );
+    const { transactions } = parser.parse(Buffer.from(content, "latin1"));
+    const apteka = transactions.find((t) => t.date === "2026-04-06");
+    expect(apteka?.payee).toBe('Apteka "Eskulap II"  Lublin  POL');
+    expect(apteka?.amount).toBe(-102.1);
+  });
+});
+
+describe("escapeStrayQuotes", () => {
+  it("leaves well-formed lines unchanged", () => {
+    for (const line of [
+      '2026-01-01;"a";"b ""c"" d";;"";-1,00;PLN;',
+      '"""quoted"" start";x',
+      'plain;cells;only',
+    ]) {
+      expect(escapeStrayQuotes(line)).toBe(line);
+    }
+  });
+
+  it("escapes quotes in the middle of a quoted cell", () => {
+    expect(escapeStrayQuotes('1;" Apteka "Eskulap II"  Lublin ";2')).toBe(
+      '1;" Apteka ""Eskulap II""  Lublin ";2'
+    );
   });
 });
